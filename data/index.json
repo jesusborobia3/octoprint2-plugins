@@ -2509,7 +2509,7 @@
    "verdict": "no-new-errors",
    "reason": "it loads and no new error was logged",
    "errors": [],
-   "version": "2.0.1",
+   "version": "3.3.0",
    "sha256": "a609f522b46ecc3c857022fd5dd2730191a96106a21fd1661ac45824202112d9",
    "commit": "37d3893bdc7342d31db5a67d721a1bcefe9ffa88",
    "octoprint": [
