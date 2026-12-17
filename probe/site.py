@@ -4,6 +4,7 @@
 
 The data comes from runs of third-party code: everything is escaped here.
 """
+import csv
 import json
 import shutil
 import sys
@@ -152,7 +153,7 @@ so “{LABEL['no-new-errors']}” does not promise that every feature works.
 {chr(10).join(row(p, links.get(p["id"], ())) for p in rows)}
 </tbody></table>
 <p>“Installs” is the number of instances seen in the last month by OctoPrint's anonymous usage tracking ({total:,} in total).</p>
-<p><a href="index.json">Data (JSON)</a> · <a href="feed.xml">RSS of changes</a> · <a href="{REPO}">Code</a> ·
+<p><a href="index.json">Data (JSON)</a> · <a href="index.csv">Data (CSV)</a> · <a href="feed.xml">RSS of changes</a> · <a href="{REPO}">Code</a> ·
 <a href="{REPO}/issues">Report a wrong row</a>. The code was written by an AI agent.</p>
 <script>{JS}</script></body></html>
 """
@@ -170,6 +171,26 @@ def feed(events):
             f"<link>{WEB}</link><description>Plugins whose result on OctoPrint 2 changed</description>{''.join(items)}</channel></rss>\n")
 
 
+CSV_COLUMNS = ("id", "title", "version", "instances", "verdict", "reason", "homepage")
+
+
+def spreadsheet_cell(value):
+    if isinstance(value, str) and (
+        value.startswith(("\t", "\r", "\n"))
+        or value.lstrip()[:1] in ("=", "+", "-", "@", "＝", "＋", "－", "＠")
+    ):
+        return "'" + value
+    return value
+
+
+def write_csv(path, plugins):
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(CSV_COLUMNS)
+        for p in plugins:
+            writer.writerow(spreadsheet_cell(p.get(key)) for key in CSV_COLUMNS)
+
+
 def build(data, out):
     data, out = Path(data), Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -177,6 +198,7 @@ def build(data, out):
     (out / "index.html").write_text(page(d, json.loads((data / "links.json").read_text())))
     (out / "feed.xml").write_text(feed(json.loads((data / "events.json").read_text())))
     shutil.copy(data / "index.json", out / "index.json")
+    write_csv(out / "index.csv", d["plugins"])
     return d
 
 

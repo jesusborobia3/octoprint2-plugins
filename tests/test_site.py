@@ -1,11 +1,13 @@
+import csv
 import json
 import re
 import unittest
 import xml.dom.minidom
 from html.parser import HTMLParser
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from probe.site import feed, page
+from probe.site import build, feed, page
 
 
 def plug(i, v="no-new-errors", **kw):
@@ -18,6 +20,28 @@ def data(*plugins):
 
 
 class Site(unittest.TestCase):
+    def test_build_exports_csv_with_spreadsheet_safe_text(self):
+        sample = data(plug("a", title="= Plain title", version="+v1", reason='With "quotes", and a newline\nnext'),
+                      plug("b", title="Español", reason="  - Not a formula", homepage="@homepage"))
+        with TemporaryDirectory() as directory:
+            source, out = Path(directory) / "input", Path(directory) / "site"
+            source.mkdir()
+            (source / "index.json").write_text(json.dumps(sample), encoding="utf-8")
+            (source / "links.json").write_text("{}", encoding="utf-8")
+            (source / "events.json").write_text("[]", encoding="utf-8")
+            build(source, out)
+            with (out / "index.csv").open(encoding="utf-8", newline="") as stream:
+                reader = csv.DictReader(stream)
+                self.assertEqual(reader.fieldnames, ["id", "title", "version", "instances", "verdict", "reason", "homepage"])
+                a, b = list(reader)
+            self.assertEqual(a, {"id": "a", "title": "'= Plain title", "version": "'+v1", "instances": "1200",
+                                 "verdict": "no-new-errors", "reason": 'With "quotes", and a newline\nnext',
+                                 "homepage": "https://x.org/?a=1&b=2"})
+            self.assertEqual((b["title"], b["reason"], b["homepage"]), ("Español", "'  - Not a formula", "'@homepage"))
+            self.assertIn('href="index.csv"', (out / "index.html").read_text())
+            self.assertEqual((out / "index.json").read_bytes(), (source / "index.json").read_bytes())
+            self.assertTrue((out / "feed.xml").is_file())
+
     def test_everything_is_escaped(self):
         x = '"><script>alert(1)</script>'
         html = page(data(plug("a", "errors", title=x, version=x, old_error=x, detail=x,
