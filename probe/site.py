@@ -90,6 +90,8 @@ table{border-collapse:collapse;width:100%}td,th{padding:.5rem;border-bottom:1px 
 .v{font-weight:600}.broken{color:var(--bad)}.errors,.downgrades,.already-broken,.not-installable{color:var(--warn)}.no-new-errors{color:var(--ok)}
 input,select,textarea{font:inherit;padding:.4rem;max-width:100%;box-sizing:border-box}textarea{width:100%}
 form{display:flex;gap:.5rem;flex-wrap:wrap;margin:1rem 0}#q{flex:1;min-width:12rem}tr:target{outline:2px solid currentColor}
+/* phones: one card per row instead of a table wider than the screen */
+@media (max-width:700px){thead{display:none}table,tbody,tr,td{display:block}tr[hidden]{display:none}tr{border-bottom:1px solid #8886;padding:.6em 0}td,td.n,td.num{border:0;padding:.1em 0;text-align:left;overflow-wrap:anywhere}td:empty{display:none}td:nth-child(2):not(:empty)::before{content:"Installs: ";font-size:85%;opacity:.7}}
 """
 JS = """
 const rows=[...document.querySelectorAll('tbody tr')],q=document.getElementById('q'),v=document.getElementById('v'),
