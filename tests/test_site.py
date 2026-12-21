@@ -20,6 +20,29 @@ def data(*plugins):
 
 
 class Site(unittest.TestCase):
+    def test_build_shows_only_the_latest_change_for_each_plugin(self):
+        sample = data(plug("a"), plug("b", "broken"), plug("c"))
+        events = [
+            {"id": "a", "title": "A", "date": "2026-12-01", "from": "errors", "to": "broken"},
+            {"id": "b", "title": "B", "date": "2026-12-08", "from": "no-new-errors", "to": "broken"},
+            {"id": "a", "title": "A", "date": "2026-12-15", "from": "broken", "to": "no-new-errors"},
+        ]
+        with TemporaryDirectory() as directory:
+            source, out = Path(directory), Path(directory) / "site"
+            for name, value in (("index", sample), ("links", {}), ("events", events)):
+                (source / f"{name}.json").write_text(json.dumps(value))
+            build(source, out)
+            html = (out / "index.html").read_text()
+            self.assertEqual((out / "feed.xml").read_text(), feed(events))
+
+        def result(document, plugin):
+            return document.split(f'<tr id="{plugin}"', 1)[1].split("</tr>", 1)[0]
+
+        self.assertIn("Changed on 2026-12-15, before: Breaks", result(html, "a"))
+        self.assertIn("Changed on 2026-12-08, before: No new errors", result(html, "b"))
+        self.assertNotIn("2026-12-01", html)
+        self.assertEqual(result(html, "c"), result(page(sample), "c"))
+
     def test_build_exports_csv_with_spreadsheet_safe_text(self):
         sample = data(plug("a", title="= Plain title", version="+v1", reason='With "quotes", and a newline\nnext'),
                       plug("b", title="Español", reason="  - Not a formula", homepage="@homepage"))
@@ -51,7 +74,22 @@ class Site(unittest.TestCase):
     def test_rows_have_anchors_and_broken_ones_go_first(self):
         html = page(data(plug("big", instances=9000), plug("Small", "broken", instances=1)))
         self.assertLess(html.index('id="small"'), html.index('id="big"'))
-        self.assertIn("<strong>1 plugins", html)
+        self.assertIn("<strong>1 plugin breaks or logs new errors", html)
+        self.assertIn("1 loads without new errors", html)
+
+    def test_summary_uses_each_verdict_count(self):
+        empty = page(data())
+        self.assertIn("0 plugins break or log new errors", empty)
+        self.assertNotIn("Installing 0", empty)
+        self.assertIn("0 load without new errors", empty)
+
+        mixed = page(data(plug("a", "errors"), plug("b", "broken"), plug("c", "downgrades")))
+        self.assertIn("2 plugins break or log new errors", mixed)
+        self.assertIn("Installing 1 other replaces", mixed)
+
+        pairs = page(data(plug("a", "downgrades"), plug("b", "downgrades"), plug("c"), plug("d")))
+        self.assertIn("Installing 2 others replaces", pairs)
+        self.assertIn("2 load without new errors", pairs)
 
     def test_comm_hint(self):
         err = {"message": "AttributeError: module 'octoprint.util' has no attribute 'comm'", "where": None, "context": ""}
@@ -62,7 +100,7 @@ class Site(unittest.TestCase):
         links = {"a": [{"url": "https://github.com/x/y/pull/1", "text": "Fix <proposed>"}]}
         bad = page(data(plug("a", "broken")), links)
         self.assertIn('href="https://github.com/x/y/pull/1">Fix &lt;proposed&gt;', bad)
-        self.assertIn("1 of the plugins", bad)
+        self.assertIn("1 of the plugins with problems has a fix", bad)
         good = page(data(plug("a")), links)
         self.assertNotIn("y/pull/1", good)
         self.assertNotIn("of the plugins with problems", good)
