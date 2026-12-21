@@ -111,7 +111,23 @@ function show(){
   const no=names.filter(x=>!found.has(x));
   missing.textContent=no.length?'Not found in the plugin repository: '+no.join(', '):'';
 }
-for(const x of [q,v,list])x.addEventListener('input',show);
+const params=new URLSearchParams(location.search);
+q.value=params.get('q')||'';
+const verdict=params.get('v');
+if([...v.options].some(o=>o.value===verdict))v.value=verdict;
+
+function updateFilters(){
+  show();
+  const url=new URL(location.href);
+  for(const [name,value] of [['q',q.value],['v',v.value]]){
+    if(value)url.searchParams.set(name,value);
+    else url.searchParams.delete(name);
+  }
+  history.replaceState(history.state,'',url);
+}
+for(const x of [q,v])x.addEventListener('input',updateFilters);
+// The pasted plugin list is local to this page, never part of a shared URL.
+list.addEventListener('input',show);
 document.querySelector('form').addEventListener('submit',x=>x.preventDefault());
 show();
 """
