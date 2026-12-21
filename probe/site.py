@@ -68,17 +68,20 @@ def details(p, links=()):
     return "".join(out)
 
 
-def row(p, links=()):
+def row(p, links=(), change=None):
     a = anchor(p["id"])
     title = e(p["title"] or p["id"])
     link = p["homepage"] or p["page"]
     name = f'<a href="{e(link)}" rel="nofollow">{title}</a>' if link else title
     gone = " <small>abandoned</small>" if p["abandoned"] else ""
+    history = ""
+    if change:
+        history = f'<br><small>Changed on {e(change["date"])}, before: {e(LABEL[change["from"]])}</small>'
     body = details(p, links if p["verdict"] in BAD else ()) if p["verdict"] != "no-new-errors" or p.get("old_error") or p.get("old_tools") else ""
     return (f'<tr id="{e(a)}" data-v="{p["verdict"]}" data-n="{e((p["id"] + "|" + (p["title"] or "")).lower())}">'
             f'<td>{name}{gone}<br><small><a href="#{e(a)}">{e(p["id"])}</a> {e(p["version"] or "")}</small></td>'
             f'<td class="num">{p["instances"]:,}</td>'
-            f'<td><span class="v {p["verdict"]}">{LABEL[p["verdict"]]}</span>{body}</td></tr>')
+            f'<td><span class="v {p["verdict"]}">{LABEL[p["verdict"]]}</span>{history}{body}</td></tr>')
 
 
 CSS = """
@@ -117,14 +120,24 @@ show();
 """
 
 
-def page(d, links=None):
+def page(d, links=None, events=()):
     links = links or {}
+    latest = {}
+    for event in events:
+        i = event["id"]
+        if i not in latest or event["date"] > latest[i]["date"]:
+            latest[i] = event
     ps = d["plugins"]
     n = {k: [p for p in ps if p["verdict"] == k] for k in LABEL}
     total = sum(p["instances"] for p in ps)
     bad = n["broken"] + n["errors"]
     down = n["downgrades"]
     fixes = sum(any("/pull/" in x["url"] for x in links.get(p["id"], ())) for p in bad + down)
+    loaded = len(n["no-new-errors"])
+    affected = "plugin breaks or logs" if len(bad) == 1 else "plugins break or log"
+    other = "other" if len(down) == 1 else "others"
+    load = "loads" if loaded == 1 else "load"
+    have = "has" if fixes == 1 else "have"
     order = {k: i for i, k in enumerate(LABEL)}
     rows = sorted(ps, key=lambda p: (order[p["verdict"]] > 2, -p["instances"], p["id"].lower()))
     options = "".join(f'<option value="{k}">{LABEL[k]} ({len(n[k])})</option>' for k in LABEL)
@@ -138,9 +151,9 @@ def page(d, links=None):
 <p>Every week, each of the {len(ps)} plugins of the <a href="https://plugins.octoprint.org">OctoPrint plugin repository</a>
 is installed on OctoPrint {e(d['old'])} and on {e(d['new'])}. Both print a small file on the virtual printer, and the logs are compared.
 Last run: {e(d['generated'])}.</p>
-<p><strong>{len(bad)} plugins break or log new errors on OctoPrint 2.</strong>
-{f"Installing {len(down)} others replaces OctoPrint 2 with 1.11. " if down else ""}{len(n['no-new-errors'])} load without new errors, and {len(ps) - len(bad) - len(down) - len(n['no-new-errors'])} could not be compared.
-{f"{fixes} of the plugins with problems have a fix on GitHub that the plugin manager does not install yet. It is linked in their row." if fixes else ""}</p>
+<p><strong>{len(bad)} {affected} new errors on OctoPrint 2.</strong>
+{f"Installing {len(down)} {other} replaces OctoPrint 2 with 1.11. " if down else ""}{loaded} {load} without new errors, and {len(ps) - len(bad) - len(down) - loaded} could not be compared.
+{f"{fixes} of the plugins with problems {have} a fix on GitHub that the plugin manager does not install yet. It is linked in their row." if fixes else ""}</p>
 <p>The test does not look at the browser side of a plugin and has no real printer, sensors or accounts,
 so “{LABEL['no-new-errors']}” does not promise that every feature works.
 <a href="{REPO}#what-is-tested">How it is tested</a>. Unofficial, not affiliated with OctoPrint.</p>
@@ -152,7 +165,7 @@ so “{LABEL['no-new-errors']}” does not promise that every feature works.
 <p id="count" role="status">{len(ps)} plugins</p>
 <table><thead><tr><th>Plugin</th><th class="num">Installs</th><th>On OctoPrint 2</th></tr></thead>
 <tbody>
-{chr(10).join(row(p, links.get(p["id"], ())) for p in rows)}
+{chr(10).join(row(p, links.get(p["id"], ()), latest.get(p["id"])) for p in rows)}
 </tbody></table>
 <p>“Installs” is the number of instances seen in the last month by OctoPrint's anonymous usage tracking ({total:,} in total).</p>
 <p><a href="index.json">Data (JSON)</a> · <a href="index.csv">Data (CSV)</a> · <a href="feed.xml">RSS of changes</a> · <a href="{REPO}">Code</a> ·
@@ -197,8 +210,9 @@ def build(data, out):
     data, out = Path(data), Path(out)
     out.mkdir(parents=True, exist_ok=True)
     d = json.loads((data / "index.json").read_text())
-    (out / "index.html").write_text(page(d, json.loads((data / "links.json").read_text())))
-    (out / "feed.xml").write_text(feed(json.loads((data / "events.json").read_text())))
+    events = json.loads((data / "events.json").read_text())
+    (out / "index.html").write_text(page(d, json.loads((data / "links.json").read_text()), events))
+    (out / "feed.xml").write_text(feed(events))
     shutil.copy(data / "index.json", out / "index.json")
     write_csv(out / "index.csv", d["plugins"])
     return d
