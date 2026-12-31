@@ -186,7 +186,8 @@ so “{LABEL['no-new-errors']}” does not promise that every feature works.
 <p>“Installs” is the number of instances seen in the last month by OctoPrint's anonymous usage tracking ({total:,} in total).</p>
 <p><a href="index.json">Data (JSON)</a> · <a href="index.csv">Data (CSV)</a> · <a href="feed.xml">RSS of changes</a> · <a href="{REPO}">Code</a> ·
 <a href="{REPO}/issues">Report a wrong row</a>. The code was written by an AI agent.</p>
-<script>{JS}</script></body></html>
+<script>{JS}</script><script data-goatcounter="https://jesusbs14.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</body></html>
 """
 
 
